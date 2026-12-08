@@ -1,5 +1,5 @@
 import backendConfig from '~/backend.config'
-import { generateRandomString } from '~/utils/crypto'
+import { generateEmailVerificationCode, generateRandomString } from '~/utils/crypto'
 import { hasExactlyOneChange, useDatabaseWithMetadata } from '~/utils/db'
 import { isValidEmail, isValidLocale } from '~/utils/validation'
 import {
@@ -13,7 +13,6 @@ import type { AppEvent } from '~/app/event'
 import { AppError } from '~/app/error'
 import { Mailer } from '~/app/email'
 import { User } from '~/app/user'
-import crypto from 'node:crypto'
 import { getValidatedQuery, type H3Event, readValidatedBody } from 'nitro/h3'
 
 export class EmailProvider extends AuthProvider {
@@ -124,16 +123,7 @@ export class EmailProvider extends AuthProvider {
     }
 
     if (sendVerificationMail) {
-      const generateCode = () => {
-        const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
-        let result = ''
-        for (let i = 0; i < 6; i++) {
-          result += alphabet[crypto.randomInt(alphabet.length)]
-        }
-        return result
-      }
-
-      const verificationCode = generateCode()
+      const verificationCode = generateEmailVerificationCode()
       const verificationCodeExpiration = Date.now() + 10 * 60 * 1000
       const cancelCode = generateRandomString()
       url.searchParams.append('cancelCode', cancelCode)
@@ -147,7 +137,16 @@ export class EmailProvider extends AuthProvider {
         throw new VerificationCreationFailedError()
       }
 
-      await this.sendEmail(email, verificationCode, locale)
+      try {
+        await this.sendEmail(email, verificationCode, locale)
+      }
+      catch (error) {
+        // A retry can send a new code. A concurrent replacement or confirmation must survive.
+        await db.prepare('DELETE FROM emailVerifications WHERE cancelCode = ? AND authorizationCode IS NULL')
+          .bind(cancelCode)
+          .run()
+        throw error
+      }
     }
 
     return {

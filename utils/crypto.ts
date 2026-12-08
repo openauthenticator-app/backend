@@ -1,5 +1,15 @@
 import crypto from 'node:crypto'
 
+export const generateEmailVerificationCode = (): string => {
+  // The verification email template accepts digits and uppercase letters except K.
+  const alphabet = '0123456789ABCDEFGHIJLMNOPQRSTUVWXYZ'
+  let code = ''
+  for (let i = 0; i < 6; i++) {
+    code += alphabet[crypto.randomInt(alphabet.length)]
+  }
+  return code
+}
+
 export const generateRandomString = (length: number = 24): string => {
   const alphabet = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 
