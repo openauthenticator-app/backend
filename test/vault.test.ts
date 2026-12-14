@@ -31,17 +31,8 @@ test('two server instances preserve shared vault revisions, legacy entries, quot
     JWT_ACCESS_SECRET: 'integration-test-session-signing-secret',
     JWT_REFRESH_SECRET: 'fixture-refresh',
     JWT_REFRESH_PEPPER: 'fixture-pepper',
-    GOOGLE_CLIENT_ID: 'fixture',
-    GOOGLE_CLIENT_SECRET: 'fixture',
     GITHUB_CLIENT_ID: 'fixture',
     GITHUB_CLIENT_SECRET: 'fixture',
-    APPLE_CLIENT_ID: 'fixture',
-    APPLE_KEY_ID: 'fixture',
-    APPLE_TEAM_ID: 'fixture',
-    APPLE_PEM_CERTIFICATE: 'fixture',
-    MICROSOFT_CLIENT_ID: 'fixture',
-    MICROSOFT_CLIENT_SECRET: 'fixture',
-    MICROSOFT_TENANT_ID: 'fixture',
   }
   await promisify(execFile)(join(dir, 'node_modules/.bin/nitro'), ['build'], { cwd: dir, env })
   const servers = []
@@ -73,6 +64,17 @@ test('two server instances preserve shared vault revisions, legacy entries, quot
     servers.push(url)
   }
   const [server, other] = servers as [string, string]
+  await t.test('GitHub login works when no other OAuth providers are configured', async () => {
+    const redirect = (provider: string) => fetch(`${server}/auth/provider/${provider}/redirect`, { redirect: 'manual' })
+    const github = await redirect('github')
+    assert.equal(github.status, 302)
+    const location = new URL(github.headers.get('Location')!)
+    assert.equal(location.origin, 'https://github.com')
+    assert.equal(location.searchParams.get('client_id'), env.GITHUB_CLIENT_ID)
+    assert.equal(location.searchParams.get('redirect_uri'), `${env.URL}/auth/provider/github/callback`)
+    assert.equal((await redirect('google')).status, 404)
+  })
+
   const token = await new SignJWT({ sid: 'fixture', aci: 'client', typ: 'access' }).setSubject('owner')
     .setProtectedHeader({ alg: 'HS256' }).setExpirationTime('10m').sign(new TextEncoder().encode(env.JWT_ACCESS_SECRET))
   async function post(base: string, path: string, body: unknown, authorization = 'Bearer ' + token) {

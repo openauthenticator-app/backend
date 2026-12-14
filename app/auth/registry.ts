@@ -1,4 +1,5 @@
 import { AppError } from '~/app/error'
+import backendConfig from '~/backend.config'
 import { AppleProvider } from '~/app/auth/providers/apple'
 import { EmailProvider } from '~/app/auth/providers/email'
 import { GithubProvider } from '~/app/auth/providers/github'
@@ -9,12 +10,12 @@ import { getRouterParam, type H3Event } from 'nitro/h3'
 
 export type AuthProviderId = 'google' | 'apple' | 'microsoft' | 'github' | 'email'
 
-const authProviders: Record<AuthProviderId, AuthProvider> = {
-  google: new GoogleProvider(),
-  apple: new AppleProvider(),
-  microsoft: new MicrosoftProvider(),
-  github: new GithubProvider(),
-  email: new EmailProvider(),
+const authProviders: Record<AuthProviderId, new () => AuthProvider> = {
+  google: GoogleProvider,
+  apple: AppleProvider,
+  microsoft: MicrosoftProvider,
+  github: GithubProvider,
+  email: EmailProvider,
 }
 
 export const useAuthProvider = (event: H3Event) => {
@@ -22,7 +23,12 @@ export const useAuthProvider = (event: H3Event) => {
   if (!providerId || !Object.hasOwn(authProviders, providerId)) {
     throw new ProviderNotFoundError()
   }
-  return authProviders[providerId as AuthProviderId]
+  const id = providerId as AuthProviderId
+  if (id !== 'email' && !backendConfig.authentication.providers[id].clientId) {
+    throw new ProviderNotFoundError()
+  }
+  // Only validate credentials for the requested provider.
+  return new authProviders[id]()
 }
 
 class ProviderNotFoundError extends AppError {
