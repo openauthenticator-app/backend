@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "nitro build",
-    "bundle": "nitro build --preset=node-server && tar -czf .output/open-authenticator-backend.tar.gz install.mjs app/database/schema.ts README.md LICENSE -C .output server public",
+    "bundle": "nitro build --preset=node-server && node -p \"require('./package.json').version\" > .output/server/VERSION && tar -czf .output/open-authenticator-backend.tar.gz install.mjs app/database/schema.ts README.md LICENSE -C .output server public",
     "dev": "nitro dev",
     "preview": "nitro preview",
     "release": "release-it",

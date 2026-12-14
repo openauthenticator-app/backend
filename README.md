@@ -38,27 +38,32 @@
 
 ### Installation
 
-For a single Node.js server, download the **[latest release](https://github.com/openauthenticator-app/backend/releases/latest)**.
-The Node.js archive includes the compiled server and an installer. It uses SQLite for accounts and sessions,
-local files for encrypted TOTPs and memory for rate limiting.
+For a single Node.js server, the **[latest stable release](https://github.com/openauthenticator-app/backend/releases/latest)**
+uses SQLite for accounts and sessions, local files for encrypted TOTPs and memory for rate limiting.
 
-Use Node.js 22.22.2 or later on the 22.x line, or Node.js 24.15+ on the 24.x line.
-Run the following commands as the account that will run the backend. Replace `https://auth.example.com` with
-the public HTTPS origin of your server, without a path.
+Use Node.js 22.22.2 or later on the 22.x line, or Node.js 24.15+ on the 24.x line, with `curl` and `tar`.
+As the account that will run the backend, replace `https://auth.example.com` with your public HTTPS
+origin, without a path, and run this command.
 
 ```sh
-mkdir open-authenticator-backend
-cd open-authenticator-backend
-curl -fL https://github.com/openauthenticator-app/backend/releases/latest/download/open-authenticator-backend.tar.gz -o backend.tar.gz
-tar -xzf backend.tar.gz
-node install.mjs https://auth.example.com
+curl -fsSL https://github.com/openauthenticator-app/backend/releases/latest/download/setup.mjs | node --input-type=module - https://auth.example.com
 ```
 
-The installer creates a private `.env` file with a random admin token and independent JWT secrets.
-It initializes the database at `.data/db.sqlite` and stops if `.env` or `.data` already exists.
+The [setup script](https://github.com/openauthenticator-app/backend/releases/latest/download/setup.mjs)
+downloads the Node.js archive, checks its SHA-256 against GitHub's release metadata and installs it
+in a new `open-authenticator-backend` directory. Append a directory path after the URL to choose
+a different location. Setup refuses to overwrite an existing directory.
+
+To install a specific version manually, download `open-authenticator-backend.tar.gz` from its
+[release page](https://github.com/openauthenticator-app/backend/releases), verify the published
+SHA-256, extract it into an empty directory and run `node install.mjs https://auth.example.com` there.
+
+Both methods create a private `.env` file with a random admin token and independent JWT secrets,
+and initialize the database at `.data/db.sqlite`.
 
 #### Configure sign-in
 
+Open the installation directory (`cd open-authenticator-backend` by default).
 Edit `.env` and uncomment the variables for at least one sign-in method.
 
 - **Email** uses `EMAIL_HOST`, `EMAIL_USERNAME` and `EMAIL_PASSWORD` for SMTP over TLS on port 465.
@@ -86,9 +91,25 @@ at `http://127.0.0.1:3000`, then [set the public URL in the app](#using-it-in-th
 ### Upgrading
 
 Read the [release notes](https://github.com/openauthenticator-app/backend/releases) for migration steps.
-Stop the server and back up `.env` and the entire `.data` directory together. Extract the new archive
-into a fresh directory, copy both items there with their original permissions and start the new server
-from that directory. Skip `install.mjs` on upgrades. Check `/ping` before switching traffic.
+**Stop the server** so that no data changes during the copy. From the parent of the installation
+directory, run the following command to upgrade a Node.js archive installation to the latest stable version.
+
+```sh
+curl -fsSL https://github.com/openauthenticator-app/backend/releases/latest/download/setup.mjs | node --input-type=module - --upgrade
+```
+
+For a custom directory, append its path after `--upgrade`. The script recognizes installations
+from v1.0.0 onward and skips an already up-to-date installation. It needs space for a second copy
+of the installation and requires a local `.env` file and `.data` directory.
+
+Setup copies your configuration and data into a new directory and applies the SQLite schema there.
+Once that succeeds, it moves the old installation to a sibling backup directory and puts the new
+version in its place. [Restart the server and check `/ping`](#start-and-verify-the-server) before
+allowing clients to reconnect. Keep the backup private because it contains your secrets and data.
+
+To roll back before accepting new writes, stop the server, move the new installation aside, rename
+the backup to the original directory name and restart. For source builds or external storage,
+follow the migration notes for your deployment instead.
 
 ### Building from source
 
