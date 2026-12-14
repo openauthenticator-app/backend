@@ -1,5 +1,6 @@
 export * from './auth'
 export * from './database/schema'
+export * from './database/upgrade'
 export * from './ratelimiter'
 export * from './revenuecat'
 export * from './email'

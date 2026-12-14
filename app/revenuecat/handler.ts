@@ -1,6 +1,6 @@
 import backendConfig from '~/backend.config'
 import { useDatabaseWithMetadata } from '~/utils/db'
-import { ensureSchemaUpgrade } from '~/app/database/schema'
+import { ensureSchemaUpgrade } from '~/app/database/upgrade'
 import type { Attributes, Webhook } from '@puzzmo/revenue-cat-webhook-types'
 import { AppError } from '~/app/error'
 

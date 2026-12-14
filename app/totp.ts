@@ -1,5 +1,5 @@
 import { hasExactlyOneChange, useDatabaseWithMetadata } from '~/utils/db'
-import { ensureSchemaUpgrade } from '~/app/database/schema'
+import { ensureSchemaUpgrade } from '~/app/database/upgrade'
 import type { User } from '~/app/user'
 import { AppError } from '~/app/error'
 import { dropUnsupportedParameters } from '~/utils/validation'
