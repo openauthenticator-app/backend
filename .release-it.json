@@ -1,0 +1,28 @@
+{
+  "git": {
+    "requireBranch": "main",
+    "requireCommits": true,
+    "commitMessage": "chore(version): Released version ${version}.",
+    "tagName": "v${version}"
+  },
+  "hooks": {
+    "before:bump": "pnpm test",
+    "after:bump": "pnpm run bundle"
+  },
+  "npm": {
+    "publish": false
+  },
+  "github": {
+    "release": true,
+    "releaseName": "v${version}",
+    "assets": ".output/open-authenticator-backend.tar.gz"
+  },
+  "plugins": {
+    "@release-it/conventional-changelog": {
+      "preset": {
+        "name": "conventionalcommits"
+      },
+      "infile": "CHANGELOG.md"
+    }
+  }
+}

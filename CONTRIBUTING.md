@@ -110,6 +110,27 @@ mark (e.g. `feat!: Remove the position argument from PositionComponent`).
 
 These instructions are for the maintainers of Open Authenticator Backend.
 
+### Publishing a release
+
+Start from a clean, up-to-date `main` branch with the release tags available. Install the pinned
+dependencies with `pnpm install --frozen-lockfile`. Make sure `tar` and npm are on your path.
+Set `GITHUB_TOKEN` in your shell with permission to write repository contents so the CLI can
+publish the release and attach the Node.js archive. Keep the token out of the repository.
+
+```sh
+git pull --ff-only --tags
+pnpm release --dry-run
+pnpm release
+```
+
+Review the proposed version and changelog before confirming. The release uses Conventional Commits
+since the last tag, runs the test suite, updates `package.json` and `CHANGELOG.md` and builds the
+Node.js archive. It commits the changes, pushes the `vX.Y.Z` tag and publishes the GitHub release.
+Publishing to npm is disabled. Deployment of hosted instances is separate.
+
+To test the archive locally, run `pnpm run bundle` and follow the [installation instructions](README.md#installation)
+in a fresh directory using `.output/open-authenticator-backend.tar.gz`.
+
 ### Merging a pull request
 
 When merging a pull request, make sure that the title of the merge commit has the correct

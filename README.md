@@ -36,36 +36,87 @@
 
 ## Self-hosting instructions
 
-### Requirements
-
-Open Authenticator Backend is powered by [Nitro](https://nitro.build/). You will need the following in order to be able to run it :
-
-* A **Node.js environment** and the [pnpm](https://pnpm.io/) package manager. Either a server or a serverless environment (eg. Cloudflare, Vercel, ...).
-* A **database**. The connector should be compatible with [DB0](https://db0.unjs.io) (see all available connectors [here](https://db0.unjs.io/connectors)). This is where all users' information will be stored.
-* A **storage**. The connector should be compatible with [unstorage](https://unstorage.unjs.io) (see all available drivers [here](https://unstorage.unjs.io/drivers)). This is where all TOTPs will be stored.
-* _Optionally_, an **email account**, for sending magic links.
-* _Optionally_, a key-value storage provider, for storing rate limiting related data.
-
 ### Installation
 
-The backend is still in development. To install it, currently, you only have to clone the repository and build it.
+For a single Node.js server, download the **[latest release](https://github.com/openauthenticator-app/backend/releases/latest)**.
+The Node.js archive includes the compiled server and an installer. It uses SQLite for accounts and sessions,
+local files for encrypted TOTPs and memory for rate limiting.
+
+Use Node.js 22.22.2 or later on the 22.x line, or Node.js 24.15+ on the 24.x line.
+Run the following commands as the account that will run the backend. Replace `https://auth.example.com` with
+the public HTTPS origin of your server, without a path.
 
 ```sh
-git clone https://github.com/openauthenticator-app/backend.git
-cd backend
-pnpm install
-pnpm build
+mkdir open-authenticator-backend
+cd open-authenticator-backend
+curl -fL https://github.com/openauthenticator-app/backend/releases/latest/download/open-authenticator-backend.tar.gz -o backend.tar.gz
+tar -xzf backend.tar.gz
+node install.mjs https://auth.example.com
 ```
 
-And to start it :
+The installer creates a private `.env` file with a random admin token and independent JWT secrets.
+It initializes the database at `.data/db.sqlite` and stops if `.env` or `.data` already exists.
+
+#### Configure sign-in
+
+Edit `.env` and uncomment the variables for at least one sign-in method.
+
+- **Email** uses `EMAIL_HOST`, `EMAIL_USERNAME` and `EMAIL_PASSWORD` for SMTP over TLS on port 465.
+- **OAuth** supports GitHub, Google, Microsoft and Apple. Register your application with the providers
+  you want to use. For each one, set the callback to `https://auth.example.com/auth/provider/<provider>/callback`,
+  replacing `<provider>` with `github`, `google`, `microsoft` or `apple`. Fill in the corresponding variables in `.env`.
+
+#### Start and verify the server
+
+Start the backend from the installation directory.
 
 ```sh
+node --env-file=.env server/index.mjs
+```
+
+The installer configures the server to listen on `127.0.0.1:3000`. In another terminal, check that it responds.
+
+```sh
+curl -i -H 'App-Version: 2.0.0' -H 'App-Client-Id: setup' http://127.0.0.1:3000/ping
+```
+
+Expect HTTP 200 and a `Backend-Version` header matching the release. Point your HTTPS reverse proxy
+at `http://127.0.0.1:3000`, then [set the public URL in the app](#using-it-in-the-app).
+
+### Upgrading
+
+Read the [release notes](https://github.com/openauthenticator-app/backend/releases) for migration steps.
+Stop the server and back up `.env` and the entire `.data` directory together. Extract the new archive
+into a fresh directory, copy both items there with their original permissions and start the new server
+from that directory. Skip `install.mjs` on upgrades. Check `/ping` before switching traffic.
+
+### Building from source
+
+For custom storage, a different mail transport or a serverless deployment, download the source archive
+from the [release you want to run](https://github.com/openauthenticator-app/backend/releases).
+Use [pnpm](https://pnpm.io/) at the version specified in `package.json` and run the following command
+from the extracted directory.
+
+```sh
+pnpm install --frozen-lockfile
+```
+
+For the default Node.js configuration, run `node install.mjs https://auth.example.com` and
+[configure sign-in](#configure-sign-in). For a custom deployment, configure your environment and
+`backend.config.ts` as described below. The installer targets only the default local SQLite database.
+
+```sh
+pnpm build
 pnpm start
 ```
 
+`pnpm start` runs the Node.js build. For serverless platforms, deploy the corresponding
+[Nitro](https://nitro.build/) build using your platform's tooling. Initialize an external database
+with [the admin endpoint](#populate-reset-and-prune-data) after deployment.
+
 ### Configuration
 
-To configure the backend, you'll have to edit `backend.config.ts`. For example, to host it on Cloudflare, you may want to configure it like this :
+For example, a Cloudflare deployment can use the following `backend.config.ts` file.
 
 ```ts
 // noinspection ES6PreferShortImport
@@ -105,15 +156,15 @@ export default defineBackendConfig({
 })
 ```
 
-with bindings configured in a [`wrangler.json`](https://developers.cloudflare.com/pages/functions/bindings/) file. You may also need to configure some environment variables :
+Configure the bindings in [`wrangler.json`](https://developers.cloudflare.com/pages/functions/bindings/) and supply these environment variables through your host. Replace each placeholder with a distinct value.
 
 ```env
 NODE_ENV='production' # You should be in production.
 URL='https://example.com' # Your backend URL.
 ADMIN_HEADER='Bearer SECURE_RANDOM_STRING' # Required to access /admin/* routes.
-JWT_ACCESS_SECRET='ANOTHER_SECURE_RANDOM_STRING' # Used to encrypt access tokens.
-JWT_REFRESH_SECRET='ANOTHER_ANOTHER_SECURE_RANDOM_STRING' # Used to encrypt refresh tokens.
-JWT_REFRESH_PEPPER='ANOTHER_ANOTHER_ANOTHER_SECURE_RANDOM_STRING' # Used to encrypt refresh tokens.
+JWT_ACCESS_SECRET='ANOTHER_SECURE_RANDOM_STRING' # Signs access tokens.
+JWT_REFRESH_SECRET='ANOTHER_ANOTHER_SECURE_RANDOM_STRING' # Signs refresh tokens.
+JWT_REFRESH_PEPPER='ANOTHER_ANOTHER_ANOTHER_SECURE_RANDOM_STRING' # Used when hashing stored refresh tokens.
 EMAIL_PASSWORD='YOUR_PASSWORD' # Used in the example above to authenticate your email address.
 ```
 
@@ -150,10 +201,10 @@ Use `backend.config.ts` to override them.
 | `rateLimiter.storage`                     | `{ driver: 'memory' }`                         | Unstorage-compatible storage configuration for rate-limit counters.                                                                                                                               |
 | `rateLimiter.trustedIpHeader`             | `undefined`                                    | Header containing the client IP when the backend is behind a reverse proxy (eg. `X-Forwarded-For`). The last value is used. If not set, the runtime-provided IP is used.                          |
 
-Please refer to [the default config](https://github.com/openauthenticator-app/backend/blob/dev/app/config.ts#L75).
+See the [default configuration](https://github.com/openauthenticator-app/backend/blob/main/app/config.ts#L75) for the full list of environment variables. You can use any compatible [DB0 connector](https://db0.unjs.io/connectors) and [unstorage driver](https://unstorage.unjs.io/drivers).
 
 > [!NOTE]
-> Don't forget to rebuild the server after each configuration change.
+> Rebuild after editing `backend.config.ts`. Restart the Node.js server after changing `.env`.
 
 For Node deployments using the default storage, persist the `.data` directory across restarts. If you run multiple server instances, configure them to share the same SQL database and TOTP storage. Back up both stores together.
 
